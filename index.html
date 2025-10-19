@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจองคิวจัดส่งสินค้า (เลือกหลายคิวต่อร้าน)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Kanit Font (Thai/Cute) -->
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #f0ffef; /* Light blue/gray */
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #eff6fe; } /* Blue-50 */
+        ::-webkit-scrollbar-thumb { background: #2563eb; border-radius: 4px; } /* Blue-600 */
+        ::-webkit-scrollbar-thumb:hover { background: #1d4ed8; } /* Blue-700 */
+
+        /* Base label style for time slots (now a clickable div) */
+        .slot-button {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 4px;
+            text-align: center;
+            transition: all 0.15s ease-in-out;
+            cursor: pointer;
+            min-height: 90px;
+            border-radius: 0.5rem; /* rounded-lg */
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* Selected state style (local selection) - NOW BLUE */
+        .slot-selected {
+            background-color: #1d4ed8 !important; /* Blue-700 dark */
+            color: white !important;
+            border: 3px solid #1e3a8a !important; /* Blue-900 */
+        }
+        .slot-selected .queue-info {
+            color: white !important;
+            background-color: #1e3a8a; /* Blue-900 */
+            padding: 2px 8px;
+            border-radius: 0.25rem;
+        }
+
+        /* Disabled/Full state style (Red - remains red for critical "FULL" status) */
+        .slot-disabled {
+            background-color: #b91c1c !important; /* Red-700 */
+            color: white !important;
+            cursor: not-allowed !important; 
+            border: 3px solid #7f1d1d !important; /* Red-900 */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .slot-disabled * {
+            color: white !important;
+        }
+
+        /* Modal specific styles */
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.6);
+        }
+        
+        /* Custom toggle button for queue selection in modal - NOW BLUE */
+        .queue-toggle-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            border: 2px solid;
+            transition: all 0.15s ease-in-out;
+            min-height: 80px;
+        }
+        .queue-toggle-selected {
+            background-color: #2563eb !important; /* Blue-600 */
+            border-color: #1e3a8a !important; /* Blue-900 */
+            color: white !important;
+        }
+        .queue-toggle-selected .text-xs {
+            color: #bfdbfe !important; /* Blue-200 */
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-4xl mx-auto">
+        <header class="text-center mb-10 p-6 bg-white rounded-xl shadow-lg">
+            <h1 class="text-3xl font-extrabold text-blue-700 md:text-4xl">
+                ระบบจองคิวจัดส่งสินค้า
+            </h1>
+            <p class="text-lg text-gray-500 mt-2">
+                ลงทะเบียนเพื่อจองช่วงเวลาจัดส่งสินค้าของคุณ (สามารถเลือกหลายคิวต่อร้านได้)
+            </p>
+        </header>
+
+        <main class="bg-white p-6 md:p-10 rounded-xl shadow-2xl">
+            <form id="bookingForm">
+                <!-- Status Message Area -->
+                <div id="messageBox" class="p-3 text-center rounded-lg mb-6 hidden"></div>
+
+                <div class="grid md:grid-cols-2 gap-6 mb-6">
+                    <!-- 1. ชื่อร้านค้า -->
+                    <div>
+                        <label for="storeName" class="block text-sm font-medium text-gray-700 mb-1">1. ชื่อร้านค้า</label>
+                        <input type="text" id="storeName" required
+                               class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+                               placeholder="กรอกชื่อร้านค้าของคุณ">
+                    </div>
+
+                    <!-- 2. เบอร์ติดต่อ -->
+                    <div>
+                        <label for="contactNumber" class="block text-sm font-medium text-gray-700 mb-1">2. เบอร์ติดต่อ</label>
+                        <input type="tel" id="contactNumber" required pattern="[0-9]{9,10}"
+                               class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+                               placeholder="เช่น 0812345678">
+                        <p class="mt-1 text-xs text-gray-500">ต้องเป็นตัวเลข 9-10 หลัก</p>
+                    </div>
+                </div>
+
+                <!-- 3. ชื่อผู้ติดต่อ -->
+                <div class="mb-6">
+                    <label for="contactPerson" class="block text-sm font-medium text-gray-700 mb-1">3. ชื่อผู้ติดต่อ</label>
+                    <input type="text" id="contactPerson" required
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
+                           placeholder="กรอกชื่อผู้ติดต่อ">
+                </div>
+
+                <!-- 4. วันที่เข้าจัดส่ง -->
+                <div class="mb-8">
+                    <label for="deliveryDate" class="block text-sm font-bold text-blue-700 mb-2">4. วันที่เข้าจัดส่ง</label>
+                    <input type="date" id="deliveryDate" required
+                           class="w-full md:w-1/2 p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm bg-white"
+                           min="">
+                </div>
+
+                <!-- 5. ช่วงเวลาที่ต้องการจองสำหรับจัดส่ง -->
+                <div class="mb-8">
+                    <h3 class="text-lg font-bold text-blue-700 mb-3">5. ช่วงเวลาที่ต้องการจองสำหรับจัดส่ง</h3>
+                    <p class="text-sm font-semibold text-red-600 mb-3 p-3 bg-red-50 rounded-lg border border-red-200" id="queueWarningText">
+                        *หมายเหตุ: ท่านสามารถเลือกจองได้สูงสุด 4 ช่อง (รวม 20 นาที) ไม่จำเป็นต้องต่อเนื่องกัน
+                        <br>
+                        *หากคิวทั้ง 4 คิวถูกจองเต็มแล้ว ช่องเวลานั้นจะแสดงเป็นสีแดง และ **ร้านอื่นจะไม่สามารถจองได้***
+                    </p>
+                    
+                    <div id="timeSlotsContainer" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 border p-4 rounded-lg bg-gray-50" aria-label="ช่วงเวลาจัดส่ง">
+                        <p class="text-gray-500 col-span-full text-center" id="slotLoadingMessage">
+                            กรุณาเลือกวันที่เข้าจัดส่งก่อน...
+                        </p>
+                        <!-- Time Slots will be generated here -->
+                    </div>
+                </div>
+
+                <div class="text-center pt-4 border-t">
+                    <button type="submit" id="submitBtn" disabled
+                            class="w-full md:w-64 py-3 px-6 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500 focus:ring-opacity-50 transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg">
+                        ลงทะเบียนและจองคิว
+                    </button>
+                    <p class="mt-2 text-sm text-gray-500">
+                        <span id="bookingCount">ยังไม่ได้เลือกช่วงเวลา</span>
+                    </p>
+                </div>
+            </form>
+        </main>
+    </div>
+
+    <!-- Modal for Queue Selection -->
+    <div id="queueModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-overlay">
+        <div class="bg-white rounded-xl p-6 md:p-8 w-full max-w-lg shadow-2xl transform transition-all scale-100">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-xl font-bold text-blue-700">
+                    เลือกคิวสำหรับช่วงเวลา <span id="modalSlotKey" class="font-extrabold text-blue-600"></span>
+                </h3>
+                <button onclick="closeQueueModal()" class="text-gray-500 hover:text-gray-700 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <p class="text-gray-600 mb-4 font-semibold">
+                ท่านสามารถเลือกจองได้มากกว่า 1 คิวสำหรับร้านของท่านในช่องเวลานี้ (สูงสุด 4 คิว):
+            </p>
+            
+            <div id="queueButtonsContainer" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <!-- Queue toggle buttons will be injected here -->
+            </div>
+
+            <div id="modalFooter" class="mt-6 pt-4 border-t space-y-3">
+                 <button onclick="confirmQueueSelection()" id="confirmQueueBtn" disabled
+                        class="w-full py-3 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition">
+                    ยืนยันการจองคิวที่เลือก <span id="selectedQueueCountText"></span>
+                </button>
+                <button onclick="closeQueueModal()" class="w-full py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 font-semibold transition">
+                    ยกเลิก/ปิด
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- Configuration for Google Sheet (MUST CHANGE THIS URL) ---
+        // *** สำคัญมาก: กรุณาเปลี่ยน URL นี้เป็น URL ที่ Deploy แล้วของ Google Apps Script Web App ของคุณ ***
+        // *** ใช้ URL ใหม่ที่ได้จากการ Deploy หลังจากแก้ไข Code.gs ในขั้นตอนที่ 1 และ 2 ***
+        const GOOGLE_SHEET_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxCESLHEH50ptDK6tVCB7w3Q8gu7D8dhQ_XXD5VKDbarTeZHz70oZ6WKhDNvCRuuhFTvg/exec"; 
+
+        // --- Firebase & Global Setup ---
+        setLogLevel('Debug');
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId = null;
+        let selectedDate = null;
+        const MAX_BOOKINGS_PER_SLOT = 4; // 4 queues per 5-min slot
+        const TIME_INTERVALS = [
+            { start: '08:00', end: '11:30' }, // Morning slot
+            { start: '13:00', end: '16:00' }  // Afternoon slot
+        ];
+        // timeSlotBookings จะถูกกำหนดเป็น Object เสมอใน listenForBookings
+        const timeSlotBookings = {}; // Cache to hold current bookings for the selected date
+
+        // *** GLOBAL STATE: Stores the explicitly chosen queue numbers for each selected slot ***
+        // Key: slotKey (e.g., "08:00-08:05"), Value: Array of chosenQueueNumbers (e.g., [1, 3])
+        const selectedSlots = new Map(); 
+        
+        // *** MODAL TEMP STATE ***
+        let currentModalSlotKey = null;
+        let currentModalQueueSelection = new Set(); // Stores queues 1-4 temporarily
+
+        // --- DOM Elements ---
+        const timeSlotsContainer = document.getElementById('timeSlotsContainer');
+        const deliveryDateInput = document.getElementById('deliveryDate');
+        const bookingForm = document.getElementById('bookingForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const messageBox = document.getElementById('messageBox');
+        const slotLoadingMessage = document.getElementById('slotLoadingMessage');
+        const bookingCountDisplay = document.getElementById('bookingCount');
+        const queueModal = document.getElementById('queueModal');
+        const queueButtonsContainer = document.getElementById('queueButtonsContainer');
+        const confirmQueueBtn = document.getElementById('confirmQueueBtn');
+        const selectedQueueCountText = document.getElementById('selectedQueueCountText');
+        
+        // Input fields for resetting
+        const storeNameInput = document.getElementById('storeName');
+        const contactNumberInput = document.getElementById('contactNumber');
+        const contactPersonInput = document.getElementById('contactPerson');
+        const queueWarningText = document.getElementById('queueWarningText'); // New element to control visibility
+
+
+        // Utility functions
+        const formatTime = (date) => date.toTimeString().substring(0, 5);
+        const formatDateKey = (date) => {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        };
+        const getSlotStart = (slotKey) => slotKey.split('-')[0];
+        const getSlotEnd = (slotKey) => slotKey.split('-')[1];
+        const isTimeSlot = (str) => /^\d{2}:\d{2}-\d{2}:\d{2}$/.test(str);
+
+        // --- UI Feedback Functions ---
+        const showMessage = (text, type = 'success') => {
+            messageBox.textContent = ''; 
+            messageBox.className = 'p-3 text-center rounded-lg mb-6 flex items-center justify-center space-x-2';
+            
+            let iconHtml = '';
+            
+            if (type === 'success') {
+                messageBox.classList.add('bg-green-100', 'text-green-700', 'border', 'border-green-300');
+                iconHtml = `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>`;
+            } else if (type === 'error') {
+                messageBox.classList.add('bg-red-100', 'text-red-700', 'border', 'border-red-300');
+                iconHtml = `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>`;
+            } else if (type === 'info') {
+                messageBox.classList.add('bg-blue-100', 'text-blue-700', 'border', 'border-blue-300');
+                iconHtml = `<svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>`;
+            }
+            
+            messageBox.innerHTML = iconHtml + `<span>${text}</span>`;
+            messageBox.classList.remove('hidden');
+        };
+
+        const clearMessage = () => {
+            messageBox.classList.add('hidden');
+            messageBox.innerHTML = '';
+        };
+
+        const updateSubmitButtonState = () => {
+            const totalQueues = Array.from(selectedSlots.values()).flat().length;
+            const isValid = totalQueues > 0;
+            
+            submitBtn.disabled = !isValid;
+
+            if (totalQueues > 0) {
+                bookingCountDisplay.textContent = `เลือกจอง ${totalQueues} คิว ใน ${selectedSlots.size} ช่วงเวลา`;
+            } else {
+                bookingCountDisplay.textContent = 'ยังไม่ได้เลือกช่วงเวลา';
+            }
+        };
+
+        // --- Time Slot Generation Logic (Unchanged) ---
+        const generateTimeSlots = () => {
+            const slots = [];
+            
+            const addSlots = (startStr, endStr) => {
+                let current = new Date(`2000/01/01 ${startStr}`);
+                const end = new Date(`2000/01/01 ${endStr}`);
+                
+                while (current < end) {
+                    const next = new Date(current.getTime() + 5 * 60000); // Add 5 minutes
+                    
+                    if (next <= end) {
+                        const slotKey = `${formatTime(current)}-${formatTime(next)}`;
+                        slots.push(slotKey);
+                    }
+                    current = next;
+                }
+            };
+
+            TIME_INTERVALS.forEach(interval => addSlots(interval.start, interval.end));
+            return slots;
+        };
+
+        const allSlots = generateTimeSlots();
+
+        // --- UI Rendering of Time Slots with 4 Queues ---
+        const renderTimeSlots = () => {
+            timeSlotsContainer.innerHTML = ''; 
+            slotLoadingMessage.classList.add('hidden'); 
+            
+            if (!selectedDate) {
+                slotLoadingMessage.classList.remove('hidden');
+                submitBtn.disabled = true;
+                return;
+            }
+
+            allSlots.forEach(slotKey => {
+                // Use safe access to the global cache object
+                const bookings = timeSlotBookings[slotKey]?.bookings || [];
+                // Total number of queue entries booked (can be multiple by one user)
+                const count = bookings.length; 
+                
+                // Check which queues (1-4) are currently taken
+                const bookedQueues = new Set(bookings.map(b => b.queue));
+
+                // Get the current user's local selection (array of queues)
+                const localQueues = selectedSlots.get(slotKey) || [];
+                const isSelectedLocally = localQueues.length > 0;
+                
+                // *** LOGIC FOR BLOCKING: Slot is FULL if all 4 queues are booked (by anyone) ***
+                const isFull = count >= MAX_BOOKINGS_PER_SLOT; 
+                
+                // *** Condition for blocking clicks: Full AND NOT selected by the current user ***
+                // Note: The user who booked all 4 queues is allowed to click to deselect.
+                const isDisabled = isFull && !isSelectedLocally; 
+                
+                let buttonClasses = 'slot-button text-sm font-semibold';
+                let queueIndicators = '';
+                
+                // --- Generate 4 Queue Indicators (for visual status 1-4) ---
+                for (let q = 1; q <= MAX_BOOKINGS_PER_SLOT; q++) {
+                    const isBooked = bookedQueues.has(q);
+                    // Check if this queue is booked by someone *other* than the current user
+                    const isBookedByOther = isBooked && !bookings.some(b => b.queue === q && b.userId === userId);
+                    const isSelectedByMe = localQueues.includes(q);
+                    
+                    let qClass = 'w-2 h-2 rounded-full border border-gray-400';
+                    let qTitle = `คิวที่ ${q}`;
+                    
+                    if (isBookedByOther) {
+                        // Booked by other user
+                        qClass += ' bg-gray-500';
+                        qTitle += ' (จองแล้ว)';
+                    } else if (isSelectedByMe) {
+                        // Selected by me (locally, pending submission)
+                        qClass += ' bg-yellow-400 border-yellow-600';
+                        qTitle += ' (ท่านเลือก)';
+                    } else {
+                        // Available
+                        qClass += ' ' + (isSelectedLocally ? 'bg-white border-white' : 'bg-white border-gray-300'); // Keep white circle, but change border on selection
+                        qTitle += ' (ว่าง)';
+                    }
+                    
+                    queueIndicators += `<div class="${qClass}" title="${qTitle}"></div>`;
+                }
+
+                // --- Determine Button Base Style ---
+                // Changed from teal/emerald to blue-based colors
+                let colorClasses = ' bg-blue-100 text-blue-800 border border-blue-300 hover:bg-blue-200 cursor-pointer'; // Default Light Blue
+
+                if (isDisabled) {
+                    // หากเต็มและไม่ใช่คิวที่ผู้ใช้กำลังเลือกอยู่ -> แดงและ disabled (ตามความต้องการ)
+                    colorClasses = ' slot-disabled'; // Overwrite with Red styling
+                } else if (isSelectedLocally) {
+                    // หากผู้ใช้เลือกคิวนี้ไว้ -> น้ำเงินเข้ม (slot-selected) 
+                    colorClasses = ' slot-selected'; // Overwrite with Dark Blue styling
+                } else if (isFull) {
+                    // หากเต็ม แต่ isSelectedLocally เป็น false (กรณีเกิด race condition / โหลดคิวใหม่) -> ต้องแสดงสีแดงด้วย
+                     colorClasses = ' slot-disabled';
+                }
+                
+                buttonClasses += colorClasses;
+
+                // Set queue info text
+                const remainingQueues = MAX_BOOKINGS_PER_SLOT - count;
+                const queueInfo = isSelectedLocally 
+                    ? `<span class="queue-info text-xs font-bold mt-1">เลือก: ${localQueues.join(', ')}</span>` 
+                    : `<span class="text-xs font-medium mt-1">คิว: ${remainingQueues} ว่าง</span>`;
+
+
+                // Create the clickable div element
+                const slotElement = document.createElement('div');
+                slotElement.className = 'relative';
+
+                const buttonHtml = `
+                    <div class="${buttonClasses}" data-slot="${slotKey}" data-disabled="${isDisabled}">
+                        <span class="text-lg font-bold">${slotKey}</span>
+                        <div class="flex space-x-1 mt-2">
+                            ${queueIndicators}
+                        </div>
+                        ${queueInfo}
+                    </div>
+                `;
+                slotElement.innerHTML = buttonHtml;
+                
+                // Add click listener
+                slotElement.querySelector('.slot-button').addEventListener('click', (e) => {
+                    const button = e.currentTarget;
+                    const currentSlotKey = button.getAttribute('data-slot');
+                    
+                    // *** บล็อกการคลิกเมื่อคิวเต็มทั้งหมดและไม่ใช่คิวที่ผู้ใช้กำลังเลือกอยู่ ***
+                    if (button.getAttribute('data-disabled') === 'true') {
+                        showMessage("ช่วงเวลานี้ถูกจองเต็มแล้ว (4 คิวเต็ม). กรุณาเลือกช่วงเวลาอื่น", 'info');
+                        return;
+                    }
+                    // *** สิ้นสุดการบล็อก ***
+
+                    if (selectedSlots.has(currentSlotKey)) {
+                        // If already selected, DESELECT it (clear all chosen queues for this slot)
+                        console.log("Deselecting slot:", currentSlotKey);
+                        selectedSlots.delete(currentSlotKey);
+                        renderTimeSlots(); // Re-render to remove local highlight
+                        updateSubmitButtonState();
+                    } else {
+                        // If not selected, OPEN MODAL for queue choice
+                        console.log("Opening modal for slot:", currentSlotKey);
+                        openQueueModal(currentSlotKey);
+                    }
+                });
+
+                timeSlotsContainer.appendChild(slotElement);
+            });
+            updateSubmitButtonState();
+        };
+
+        // --- Modal Logic (Unchanged) ---
+
+        const openQueueModal = (slotKey) => {
+            currentModalSlotKey = slotKey;
+            currentModalQueueSelection.clear(); // Reset selection
+            
+            const existingQueues = selectedSlots.get(slotKey) || [];
+            existingQueues.forEach(q => currentModalQueueSelection.add(q)); // Load existing selection
+            
+            // Use safe access to the global cache object
+            const bookings = timeSlotBookings[slotKey]?.bookings || [];
+            const bookedQueues = new Set(bookings.map(b => b.queue));
+
+            document.getElementById('modalSlotKey').textContent = slotKey;
+            queueButtonsContainer.innerHTML = '';
+
+            for (let q = 1; q <= MAX_BOOKINGS_PER_SLOT; q++) {
+                // Determine if queue q is booked by any other user
+                const isBookedByOther = bookings.some(b => b.queue === q && b.userId !== userId);
+                const isSelected = existingQueues.includes(q);
+                
+                let buttonClass = 'queue-toggle-button rounded-lg font-bold transition duration-150 ';
+                let statusText = 'ว่าง';
+
+                if (isBookedByOther) {
+                    buttonClass += ' bg-gray-200 text-gray-500 border-gray-400 cursor-not-allowed';
+                    statusText = 'จองแล้ว (โดยร้านอื่น)';
+                } else if (isSelected) {
+                    // Changed to Blue classes
+                    buttonClass += ' queue-toggle-selected bg-blue-600 text-white border-blue-700 hover:bg-blue-700';
+                    statusText = 'ท่านเลือกไว้';
+                } else {
+                    // Changed to Blue classes
+                    buttonClass += ' bg-blue-100 text-blue-700 border-blue-300 hover:bg-blue-200 cursor-pointer';
+                    statusText = 'ว่าง';
+                }
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = buttonClass;
+                button.setAttribute('data-queue', q);
+                button.disabled = isBookedByOther; // Cannot select if booked by others
+                button.innerHTML = `
+                    <span class="text-3xl">${q}</span>
+                    <span class="text-xs mt-1 font-normal">${statusText}</span>
+                `;
+
+                if (!isBookedByOther) {
+                    button.addEventListener('click', () => toggleQueueSelection(q, button));
+                }
+                
+                queueButtonsContainer.appendChild(button);
+            }
+
+            updateModalButtonState();
+            queueModal.classList.remove('hidden');
+            queueModal.classList.add('flex');
+        };
+
+        const closeQueueModal = () => {
+            queueModal.classList.add('hidden');
+            queueModal.classList.remove('flex');
+            currentModalSlotKey = null;
+            currentModalQueueSelection.clear();
+        };
+
+        const toggleQueueSelection = (queueNumber, buttonElement) => {
+            if (currentModalQueueSelection.has(queueNumber)) {
+                // Deselect (Changed to Blue classes)
+                currentModalQueueSelection.delete(queueNumber);
+                buttonElement.classList.remove('queue-toggle-selected', 'bg-blue-600', 'text-white', 'border-blue-700', 'hover:bg-blue-700');
+                buttonElement.classList.add('bg-blue-100', 'text-blue-700', 'border-blue-300', 'hover:bg-blue-200');
+                buttonElement.querySelector('.text-xs').style.color = ''; // Reset text color
+                buttonElement.querySelector('.text-xs').textContent = 'ว่าง';
+            } else {
+                // Select (Changed to Blue classes)
+                currentModalQueueSelection.add(queueNumber);
+                buttonElement.classList.add('queue-toggle-selected', 'bg-blue-600', 'text-white', 'border-blue-700', 'hover:bg-blue-700');
+                buttonElement.classList.remove('bg-blue-100', 'text-blue-700', 'border-blue-300', 'hover:bg-blue-200');
+                buttonElement.querySelector('.text-xs').style.color = '#bfdbfe'; // Highlight text color
+                buttonElement.querySelector('.text-xs').textContent = 'ท่านเลือก';
+            }
+            updateModalButtonState();
+        };
+
+        const updateModalButtonState = () => {
+            const count = currentModalQueueSelection.size;
+            confirmQueueBtn.disabled = count === 0;
+            selectedQueueCountText.textContent = count > 0 ? `(${count} คิว)` : '';
+        };
+
+        const confirmQueueSelection = () => {
+            if (!currentModalSlotKey) return;
+
+            const selectedArray = Array.from(currentModalQueueSelection).sort((a, b) => a - b);
+            
+            if (selectedArray.length > 0) {
+                // No consecutive check needed, just set the selection
+                selectedSlots.set(currentModalSlotKey, selectedArray);
+            } else {
+                // If the user confirmed with 0 queues selected, treat it as deselecting the slot
+                selectedSlots.delete(currentModalSlotKey);
+            }
+            
+            renderTimeSlots();
+            closeQueueModal();
+        };
+
+        // ***********************************************
+        // *** GOOGLE SHEET CONNECTION FUNCTION (MODIFIED) ***
+        // ***********************************************
+        const postToGoogleSheet = async (bookingData) => {
+            if (GOOGLE_SHEET_WEB_APP_URL.includes("YOUR_NEW_DEPLOYED_URL_HERE")) {
+                console.warn("Skipping Google Sheet post: GOOGLE_SHEET_WEB_APP_URL is not set or using dummy value. Please update the URL.");
+                return;
+            }
+
+            try {
+                // Prepare data for Google Sheet (ensure it's a flat object)
+                const dataToSend = {
+                    ...bookingData,
+                    timestamp: new Date().toLocaleString('th-TH', { 
+                        year: 'numeric', month: '2-digit', day: '2-digit', 
+                        hour: '2-digit', minute: '2-digit', second: '2-digit'
+                    })
+                };
+                
+                // --- Convert data to URL-encoded format ---
+                const formData = new URLSearchParams();
+                for (const key in dataToSend) {
+                    if (dataToSend.hasOwnProperty(key)) {
+                        // Apps Script expects string values for simple form data
+                        formData.append(key, String(dataToSend[key])); 
+                    }
+                }
+
+                // Use fetch to send the POST request
+                const response = await fetch(GOOGLE_SHEET_WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // Essential for Google Apps Script Web App (to avoid CORS block)
+                    cache: 'no-cache',
+                    headers: {
+                        // Change Content-Type to match URL-encoded data
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: formData.toString() // Send the URL-encoded string
+                });
+                
+                // Note: Due to 'no-cors' mode, we cannot reliably check the response status.
+                console.log("Data sent as Form Data to Google Sheet URL. Status will be unknown due to 'no-cors'. Data:", dataToSend);
+
+            } catch (error) {
+                console.error("Error sending data to Google Sheet Web App:", error);
+            }
+        };
+
+        // --- NEW: Function to reset input fields ---
+        const clearFormInputs = () => {
+            storeNameInput.value = '';
+            contactNumberInput.value = '';
+            contactPersonInput.value = '';
+        };
+
+        // --- Firestore & Booking Logic ---
+
+        const getBookingsRef = (dateKey) => {
+            if (!db) throw new Error("Firestore not initialized.");
+            // Store bookings in a public collection under the app's artifact path
+            return doc(db, 'artifacts', appId, 'public/data/delivery_queues', dateKey);
+        };
+
+        const submitBooking = async (e) => {
+            e.preventDefault();
+            clearMessage();
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'กำลังดำเนินการ...';
+            
+            const storeName = storeNameInput.value.trim();
+            const contactNumber = contactNumberInput.value.trim();
+            const contactPerson = contactPersonInput.value.trim();
+            const dateKey = formatDateKey(selectedDate);
+            
+            if (!userId || !dateKey || !storeName) {
+                showMessage("ข้อผิดพลาด: ข้อมูลไม่ครบถ้วนหรือไม่สามารถระบุผู้ใช้ได้", 'error');
+                submitBtn.textContent = 'ลงทะเบียนและจองคิว';
+                updateSubmitButtonState();
+                return;
+            }
+
+            const pendingUpdates = []; // Bookings to process (new or updates)
+            
+            // 1. Prepare slots for creation/update and data for Google Sheet
+            selectedSlots.forEach((queues, slotKey) => {
+                queues.forEach(queue => {
+                    const bookingEntry = { 
+                        slotKey, 
+                        queue, 
+                        storeName, 
+                        contactNumber, 
+                        contactPerson, 
+                        userId,
+                        // Data for Google Sheet:
+                        bookingDate: dateKey,
+                        timeSlot: slotKey,
+                        queueNumber: queue,
+                    };
+                    pendingUpdates.push(bookingEntry);
+                });
+            });
+
+            // The transaction will handle both adding and deleting in a safe way.
+            const bookingRef = getBookingsRef(dateKey);
+            let successfullyBooked = [];
+
+            try {
+                const result = await runTransaction(db, async (transaction) => {
+                    const bookingDoc = await transaction.get(bookingRef);
+                    
+                    // *******************************************************************
+                    // *** การแก้ไขขั้นสุดยอด: รับประกันว่า currentData.slots เป็น Object เสมอ ***
+                    // *******************************************************************
+                    let currentData = { slots: {} }; // 1. Start with the safest, minimal structure
+                    
+                    if (bookingDoc.exists) {
+                        const rawDocData = bookingDoc.data();
+                        
+                        // 2. If doc exists, try to extract existing slots safely
+                        if (rawDocData && rawDocData.slots && typeof rawDocData.slots === 'object' && rawDocData.slots !== null) {
+                            currentData.slots = rawDocData.slots;
+                        } else {
+                             // CRITICAL GUARDRAIL: if the doc exists but 'slots' is missing/malformed/null, 
+                             console.warn("Document exists but 'slots' field is missing, null, or malformed. Initializing to {}. Raw data:", rawDocData);
+                             currentData.slots = {};
+                        }
+                    }
+                    // *******************************************************************
+                    
+                    const transactionSuccessful = [];
+                    const transactionFailed = [];
+                    
+                    // --- Step A: Clean up previous bookings by this user that are no longer selected ---
+                    // Object.keys(currentData.slots) ปลอดภัย เพราะ currentData.slots เป็น {} เสมอ
+                    for (const slotKey of Object.keys(currentData.slots)) {
+                        
+                        const slotData = currentData.slots[slotKey]; 
+                        // Ensure slotData exists and slotData.bookings is an array
+                        let slotBookings = (slotData && Array.isArray(slotData.bookings)) ? slotData.bookings : [];
+                        
+                        const selectedQueuesForSlot = selectedSlots.get(slotKey) || [];
+                        
+                        // กรองรายการจองเดิมของผู้ใช้ที่ไม่ได้ถูกเลือกแล้ว
+                        let bookingsChanged = false;
+                        const originalLength = slotBookings.length;
+
+                        slotBookings = slotBookings.filter(b => {
+                            if (b.userId === userId) {
+                                const keep = selectedQueuesForSlot.includes(b.queue);
+                                if (!keep) {
+                                    // Found a booking by the current user to be removed
+                                    bookingsChanged = true; 
+                                    transactionSuccessful.push(`ยกเลิกคิวที่ ${b.queue} ของช่วง ${slotKey} สำเร็จ`);
+                                }
+                                return keep;
+                            }
+                            return true; // Keep all bookings by other users
+                        });
+                        
+                        if (bookingsChanged || slotBookings.length !== originalLength) {
+                            // อัปเดต bookings กลับเข้าไป
+                            currentData.slots[slotKey] = currentData.slots[slotKey] || {}; // Ensure slot entry exists before setting bookings
+                            currentData.slots[slotKey].bookings = slotBookings;
+                        }
+
+                        // ลบ slot ออกจากโครงสร้างถ้าไม่มี booking เหลืออยู่
+                        if (currentData.slots[slotKey] && currentData.slots[slotKey].bookings && currentData.slots[slotKey].bookings.length === 0) {
+                            delete currentData.slots[slotKey];
+                        }
+                    }
+                    // *******************************************************************
+
+
+                    // --- Step B: Check and process UPDATES/CREATIONS ---
+                    for (const booking of pendingUpdates) {
+                        const { slotKey, queue, storeName, contactNumber, contactPerson, userId } = booking;
+                        
+                        // ตรวจสอบและสร้างโครงสร้างย่อย
+                        // currentData.slots เป็น Object เสมอ ดังนั้นการเข้าถึง property จึงปลอดภัย
+                        currentData.slots[slotKey] = currentData.slots[slotKey] || { bookings: [] };
+                        
+                        // Ensure bookings array exists within the slot (เพิ่มการตรวจสอบให้แน่นหนา)
+                        const slotBookings = currentData.slots[slotKey].bookings = Array.isArray(currentData.slots[slotKey].bookings) 
+                                                                                ? currentData.slots[slotKey].bookings 
+                                                                                : [];
+
+
+                        // Check if the specific queue is already taken by someone else (race condition check)
+                        const alreadyTakenByOther = slotBookings.some(b => b.queue === queue && b.userId !== userId);
+                        
+                        if (alreadyTakenByOther) {
+                            transactionFailed.push(`คิวที่ ${queue} ของช่วง ${slotKey} ถูกจองไปแล้วโดยร้านอื่น`);
+                            continue;
+                        }
+                        
+                        const existingIndex = slotBookings.findIndex(b => b.queue === queue && b.userId === userId);
+
+                        const bookingDetails = { storeName, contactNumber, contactPerson, userId };
+
+                        if (existingIndex === -1) {
+                            // New booking by user
+                            if (slotBookings.length < MAX_BOOKINGS_PER_SLOT) {
+                                slotBookings.push({ ...bookingDetails, queue, timestamp: Date.now() });
+                                transactionSuccessful.push(`จองคิวที่ ${queue} ของช่วง ${slotKey} สำเร็จ`);
+                                successfullyBooked.push(booking); // Record for Google Sheet post
+                            } else {
+                                transactionFailed.push(`คิวที่ ${queue} ของช่วง ${slotKey} เต็ม`);
+                            }
+                        } else {
+                            // Update existing booking (กรณีผู้ใช้เปลี่ยนข้อมูลร้านค้า/ผู้ติดต่อ)
+                            slotBookings[existingIndex] = { ...bookingDetails, queue, timestamp: Date.now() };
+                            transactionSuccessful.push(`อัปเดตข้อมูลคิวที่ ${queue} ของช่วง ${slotKey} สำเร็จ`);
+                            successfullyBooked.push(booking); // Record for Google Sheet post
+                        }
+                    }
+                    
+                    // --- Final Transaction Write ---
+                    // ทำการ setDoc ด้วย currentData ซึ่งมีโครงสร้าง { slots: { ... } } ที่ปลอดภัยแล้ว
+                    transaction.set(bookingRef, currentData);
+                    
+                    return { success: transactionSuccessful, failure: transactionFailed, data: currentData };
+                });
+                
+                // --- POST TO GOOGLE SHEET AFTER SUCCESSFUL TRANSACTION (Unchanged) ---
+                if (successfullyBooked.length > 0) {
+                    // Send each successfully booked/updated queue entry to Google Sheet
+                    for(const entry of successfullyBooked) {
+                        // ใช้ Exponential Backoff ในการเรียก API
+                        await (async function retryFetch(attempt) {
+                            try {
+                                await postToGoogleSheet(entry);
+                            } catch (e) {
+                                if (attempt < 5) { // Retry up to 5 times
+                                    const delay = Math.pow(2, attempt) * 1000; // 2s, 4s, 8s, 16s, 32s
+                                    // ไม่ต้องแสดง error ใน console เพราะกำลังทำ retry
+                                    await new Promise(resolve => setTimeout(resolve, delay));
+                                    await retryFetch(attempt + 1);
+                                } else {
+                                    console.error("Failed to post to Google Sheet after multiple retries.", e);
+                                }
+                            }
+                        })(1); // Start with attempt 1
+                    }
+                }
+                
+                // --- IMPLEMENTATION OF USER REQUESTS ---
+
+                // 2. รีเซ็ตข้อมูลในช่อง ชื่อร้านค้า เบอร์ติดต่อ ชื่อผู้ติดต่อ
+                clearFormInputs(); 
+
+                // Clear local selection after successful database operation (even if some failed)
+                selectedSlots.clear();
+                
+                // Construct final user message
+                let finalMessage = '';
+                if (result.success.length > 0) {
+                    finalMessage += `✅ ${result.success.join(', ')}. `;
+                }
+                if (result.failure.length > 0) {
+                    finalMessage += `❌ การทำรายการไม่สมบูรณ์: ${result.failure.join(', ')}. กรุณาตรวจสอบสถานะคิวล่าสุด`;
+                    showMessage(finalMessage, 'error');
+                } else {
+                    showMessage(`🎉 การทำรายการสำเร็จ: ${finalMessage.trim()}`, 'success');
+                }
+                
+                // The onSnapshot listener will update timeSlotBookings and re-render the UI automatically
+                renderTimeSlots(); 
+
+                // 1. ซ่อนข้อความแจ้งเตือน (messageBox) หลังจาก 5 วินาที
+                setTimeout(clearMessage, 5000); 
+
+
+            } catch (error) {
+                console.error("Transaction failed:", error);
+                // Check for the specific error related to 'slots' being undefined (though it should be fixed now)
+                if (error.message && error.message.includes("Cannot read properties of undefined (reading 'slots')")) {
+                    showMessage("ข้อผิดพลาดในการโหลด/บันทึกข้อมูลคิว: โครงสร้างข้อมูลไม่สมบูรณ์ (กรุณาเลือกวันที่ใหม่หรือลองใหม่)", 'error');
+                } else {
+                    showMessage(`ข้อผิดพลาดในการทำรายการ: ${error.message}`, 'error');
+                }
+            } finally {
+                submitBtn.textContent = 'ลงทะเบียนและจองคิว';
+                updateSubmitButtonState();
+            }
+        };
+
+
+        // --- Event Listeners and Initialization ---
+
+        let unsubscribe = null;
+
+        const listenForBookings = (dateKey) => {
+            if (unsubscribe) {
+                unsubscribe(); // Stop listening to the previous date
+            }
+
+            // *** FIX 1: Clear global cache object explicitly on every listen start/update ***
+            // This ensures that if the listener fires prematurely or late, the cache is clean.
+            Object.keys(timeSlotBookings).forEach(key => delete timeSlotBookings[key]);
+            
+            if (!db) {
+                console.warn("Database not ready. Cannot start listener.");
+                return;
+            }
+
+            const bookingRef = getBookingsRef(dateKey);
+            
+            // Start listening to the new date
+            unsubscribe = onSnapshot(bookingRef, (docSnapshot) => {
+                // Clear global cache again before assigning (Safety measure against race conditions)
+                Object.keys(timeSlotBookings).forEach(key => delete timeSlotBookings[key]);
+
+                if (docSnapshot.exists()) {
+                    const data = docSnapshot.data();
+                    
+                    // *** CRITICAL FIX 2: Safely assign data.slots, ensuring it's an object, not null, or default to {} ***
+                    if (data && data.slots && typeof data.slots === 'object' && data.slots !== null) {
+                        Object.assign(timeSlotBookings, data.slots);
+                        console.log(`Updated bookings for ${dateKey}:`, timeSlotBookings);
+                    } else {
+                        // If doc exists but slots is missing/malformed, treat it as empty.
+                        console.log(`Document exists for ${dateKey} but 'slots' field is missing, null, or invalid. Treating as empty bookings.`);
+                    }
+
+                } else {
+                    // Document does not exist, timeSlotBookings remains {}
+                    console.log(`No bookings document found for ${dateKey}.`);
+                }
+                
+                renderTimeSlots(); // Always re-render after data update
+            }, (error) => {
+                console.error("Firestore listen failed:", error);
+                showMessage("ข้อผิดพลาดในการโหลดข้อมูลคิวแบบเรียลไทม์", 'error');
+            });
+        };
+        
+        deliveryDateInput.addEventListener('change', (e) => {
+            const newDate = e.target.value;
+            if (newDate) {
+                selectedDate = new Date(newDate + 'T00:00:00'); // Ensure date is parsed consistently
+                const dateKey = formatDateKey(selectedDate);
+                listenForBookings(dateKey);
+            } else {
+                selectedDate = null;
+                timeSlotsContainer.innerHTML = '';
+                slotLoadingMessage.classList.remove('hidden');
+                if (unsubscribe) {
+                    unsubscribe();
+                    unsubscribe = null;
+                }
+            }
+            // Clear selections when date changes
+            selectedSlots.clear();
+            updateSubmitButtonState();
+        });
+
+        bookingForm.addEventListener('submit', submitBooking);
+
+        // --- Firebase Init ---
+        const initializeFirebase = async () => {
+            // ซ่อนข้อความเตือนตอนเริ่มต้นตามคำขอ (หมายเหตุ: ใช้ CSS visibility/display: none ก็ได้ แต่ปรับใน JS เพื่อให้สอดคล้องกับ logic การแสดงผล)
+            queueWarningText.style.display = 'none';
+
+            if (firebaseConfig) {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Authenticate user
+                try {
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            userId = user.uid;
+                            console.log("Firebase authenticated. User ID:", userId);
+                            
+                            // Initialize Date and load slots on start
+                            const today = new Date();
+                            const todayKey = formatDateKey(today);
+
+                            // Set the min date to today
+                            deliveryDateInput.min = todayKey;
+
+                            // Set default date to today if it's not already set
+                            if (!deliveryDateInput.value) {
+                                deliveryDateInput.value = todayKey;
+                            }
+                            
+                            // Re-trigger change event logic if a date is set (including the new default)
+                            if (deliveryDateInput.value) {
+                                selectedDate = new Date(deliveryDateInput.value + 'T00:00:00');
+                                listenForBookings(formatDateKey(selectedDate));
+                            }
+
+                        } else {
+                            userId = null;
+                            console.log("No user signed in.");
+                        }
+                    });
+
+                } catch (error) {
+                    console.error("Firebase authentication failed:", error);
+                }
+            } else {
+                console.error("Firebase configuration is missing.");
+            }
+        };
+
+        window.onload = initializeFirebase;
+
+        // Make functions globally available for inline HTML/Modal usage
+        window.closeQueueModal = closeQueueModal;
+        window.confirmQueueSelection = confirmQueueSelection;
+    </script>
+</body>
+</html>
